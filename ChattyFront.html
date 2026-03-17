@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SignalR Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/7.0.5/signalr.min.js"></script>
+</head>
+<body>
+
+<h2>SignalR Chat</h2>
+
+<button onclick="joinRoom('room1')">Room1</button>
+<button onclick="joinRoom('room2')">Room2</button>
+<button onclick="joinRoom('room3')">Room3</button>
+
+<hr>
+
+<h3 id="currentRoomTitle"></h3>
+
+<ul id="messages" style="border:1px solid #ccc;height:200px;overflow:auto;"></ul>
+
+<input id="messageInput" placeholder="message"/>
+<button onclick="sendMessage()">Send</button>
+
+<script>
+const userId = prompt("Enter your user id");
+
+const connection = new signalR.HubConnectionBuilder()
+    .withUrl(`https://localhost:7283/chatHub?userId=${userId}`)
+    .withAutomaticReconnect()
+    .build();
+
+let currentRoom = null;
+
+// استقبال الرسائل الجديدة
+connection.on("ReceiveMessage", (room, sender, message) => {
+    if(currentRoom && room.toLowerCase() === currentRoom.toLowerCase()) {
+        const li = document.createElement("li");
+        li.textContent = `${sender}: ${message}`;
+        document.getElementById("messages").appendChild(li);
+    }
+});
+
+// استقبال الرسائل القديمة عند الانضمام (تم التعديل هنا)
+connection.on("ReceiveExistingMessages", (messages) => {
+    document.getElementById("messages").innerHTML = "";
+    messages.forEach(msg => {
+        const li = document.createElement("li");
+        li.textContent = `${msg.sender}: ${msg.content}`; // تم التعديل من PascalCase إلى camelCase
+        document.getElementById("messages").appendChild(li);
+    });
+});
+
+// بدء الاتصال
+connection.start()
+    .then(() => console.log("Connected"))
+    .catch(err => console.error(err));
+
+// الانضمام للغرفة
+function joinRoom(room){
+    currentRoom = room;
+    document.getElementById("messages").innerHTML = "";
+    document.getElementById("currentRoomTitle").innerText = "Current Room: " + room;
+
+    const userConnection = { userId: userId, chatRoom: room };
+    connection.invoke("JoinSpecificChatRoom", userConnection)
+        .catch(err => console.error(err));
+}
+
+// إرسال الرسالة
+function sendMessage(){
+    if(!currentRoom){
+        alert("Choose a room first");
+        return;
+    }
+
+    const message = document.getElementById("messageInput").value;
+    if(!message) return;
+
+    connection.invoke("SendMessage", currentRoom, userId, message)
+        .catch(err => console.error(err));
+
+    document.getElementById("messageInput").value = "";
+}
+</script>
+
+</body>
+</html>
